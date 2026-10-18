@@ -1708,6 +1708,14 @@
   @media (prefers-reduced-motion: reduce){
     *{animation-duration:0.001ms !important; transition-duration:0.001ms !important;}
   }
+  #diagBanner{display:none !important;}
+  .card-resume-badge{
+  position:absolute; left:50%; bottom:18px; transform:translateX(-50%); z-index:4;
+  padding:3px 10px; border-radius:100px; white-space:nowrap;
+  font-size:11px; font-weight:700; letter-spacing:0.03em; color:#fff;
+  background:rgba(10,10,12,0.8); border:1px solid rgba(255,255,255,0.16);
+  backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+}
 </style>
 <!-- Gets a head start on connecting to the video server before a title is
      even opened, shaving some setup time (DNS lookup, handshake) off the
@@ -2276,7 +2284,7 @@
         <p class="theater-plot" id="tPlot"></p>
         <div class="theater-cast" id="tCast"></div>
       <div class="provider-note">
-  VidFast works for everything -- start there. 2Embed is a good alternate if VidFast is slow or stuttering. Picture quality varies by title and server, so switch if one looks soft.
+  VidLink works for most titles -- start there. 2Embed is a good alternate if VidLink is slow or stuttering. Picture quality varies by title and server, so switch if one looks soft.
 </div>
       </div>
     </div>
@@ -2496,12 +2504,9 @@ function mapQueued(items, fn, priority){
   return Promise.all(items.map(item => runQueued(()=> fn(item), priority)));
 }
 const SERVERS = [
-  { name: 'VidLink', desc: 'Reliable alternate source with a good catalog',
+  { name: 'VidLink', desc: 'Works for most titles -- start here',
     movie: (ids) => `https://vidlink.pro/movie/${ids.tmdb}`,
     tv: (ids, s, e) => `https://vidlink.pro/tv/${ids.tmdb}/${s}/${e}`, unsandboxed: true },
-  { name: 'Videasy', desc: 'Works for everything -- start here',
-    movie: (ids) => `https://player.videasy.to/movie/${ids.tmdb}`,
-    tv: (ids, s, e) => `https://player.videasy.to/tv/${ids.tmdb}/${s}/${e}`, unsandboxed: true },
   { name: 'Vidsrc.pm', desc: 'Stable provider with a large library',
     movie: (ids) => `https://vidsrc.pm/embed/movie/${ids.tmdb}`,
     tv: (ids, s, e) => `https://vidsrc.pm/embed/tv/${ids.tmdb}/${s}/${e}`, unsandboxed: true },
@@ -3165,6 +3170,7 @@ function cardHTML(m, opts){
         <button class="card-add ${inList ? 'added' : ''}" ${opts.rank ? 'style="top:40px;"' : ''} data-id="${m.imdbID}" title="${inList ? 'Remove from My List' : 'Add to My List'}" aria-label="${inList ? 'Remove '+m.Title.replace(/"/g,'&quot;')+' from My List' : 'Add '+m.Title.replace(/"/g,'&quot;')+' to My List'}">${inList ? '✓' : '+'}</button>
         ${opts.removeFrom ? `<button class="card-remove" data-id="${m.imdbID}" data-remove-from="${opts.removeFrom}" title="Remove" aria-label="Remove ${m.Title.replace(/"/g,'&quot;')}">✕</button>` : ''}
         ${currentUser && currentUser.email === ADMIN_EMAIL ? `<button class="card-hide" data-id="${m.imdbID}" data-title="${m.Title.replace(/"/g,'&quot;')}" title="Hide this title site-wide" aria-label="Hide ${m.Title.replace(/"/g,'&quot;')} site-wide">🚫</button>` : ''}
+        ${opts.label ? `<div class="card-resume-badge">${opts.label}</div>` : ''}
         ${typeof opts.progress === 'number' ? `<div class="card-progress">${sprocketProgressHTML(opts.progress)}</div>` : ''}
         <div class="card-overlay">
           <div class="card-title">${m.Title}</div>
@@ -4765,7 +4771,20 @@ async function loadPlayer(isFailoverRetry){
     recordServerOutcome(server.name, true);
     const l = document.getElementById('playerLoading'); if(l) l.remove();
   };
-  playerFrame.appendChild(iframe);
+    playerFrame.appendChild(iframe);
+
+  // keep the saved season/episode current as the person moves through a series
+  if(currentIsSeries){
+    const cur = cache[currentMovieId];
+    if(cur){
+      recordWatching(currentMovieId, cur.Type, {
+        title: cur.Title, poster: cur.Poster,
+        season: Number(seasonSelect.value) || 1,
+        episode: Number(episodeInput.value) || 1,
+        totalSeasons: SEASON_COUNT_OVERRIDES[currentMovieId] || parseInt(cur.totalSeasons) || 1
+      });
+    }
+  }
 
   // Auto-failover: if this server's own document hasn't finished loading by
   // the timeout, treat it as failed and quietly try the next untried server
@@ -5283,9 +5302,13 @@ async function openTheater(id, fromPopstate){
   if(currentIsSeries){
     const totalSeasons = SEASON_COUNT_OVERRIDES[id] || parseInt(m.totalSeasons) || 1;
     seasonSelect.innerHTML = Array.from({length:totalSeasons}, (_,i)=>`<option value="${i+1}">Season ${i+1}</option>`).join('');
-    episodeInput.value = 1;
-    document.getElementById('episodePickerBtn').textContent = 'Episode 1';
-    document.getElementById('seasonPickerBtn').textContent = 'Season 1';
+        const saved = (getCurrentProfile().watching || {})[id];
+    const resumeSeason = (saved && saved.season && saved.season <= totalSeasons) ? saved.season : 1;
+    const resumeEpisode = (saved && saved.season === resumeSeason && saved.episode) ? saved.episode : 1;
+    seasonSelect.value = String(resumeSeason);
+    episodeInput.value = resumeEpisode;
+    document.getElementById('episodePickerBtn').textContent = `Episode ${resumeEpisode}`;
+    document.getElementById('seasonPickerBtn').textContent = `Season ${resumeSeason}`;
     episodeCache = null;
     loadEpisodeList(); // populates the always-visible rail right away, not just when the picker panel is opened
   }
@@ -5462,6 +5485,7 @@ function closeTheater(fromPopstate){
   currentTmdbId = null;
   playbackStarted = false;
   stopStreamHeartbeat();
+  refreshContinueWatchingRow();
   setTimeout(()=>{ playerFrame.querySelectorAll('iframe').forEach(f=>f.remove()); }, 250);
   if(!fromPopstate && location.hash){
     history.pushState({}, '', location.pathname + location.search);
@@ -5619,16 +5643,12 @@ async function refreshContinueWatchingRow(){
       <div class="row-slider">
         <button class="slide-arrow left" aria-label="Scroll left">‹</button>
         <div class="row-scroll">${valid.map(m => {
-          const w = watching[m.imdbID] || {};
-          // Rough estimate only (season progress, not exact playback position --
-          // we have no access into the third-party player's actual timestamp).
-          let progress;
-          if(w.completed){
-            progress = 100;
-          }else if(w.season && w.totalSeasons){
-            progress = ((w.season - 1) / w.totalSeasons) * 100 + (100 / w.totalSeasons) * 0.5;
-          }
-          return cardHTML(m, { removeFrom:'watching', progress });
+                    const w = watching[m.imdbID] || {};
+          const label = w.completed
+            ? 'Watched'
+            : (w.season && w.episode ? `S${w.season} · E${w.episode}` : undefined);
+          const progress = w.completed ? 100 : undefined;
+          return cardHTML(m, { removeFrom:'watching', progress, label });
         }).join('')}</div>
         <button class="slide-arrow right" aria-label="Scroll right">›</button>
       </div>
@@ -6328,10 +6348,13 @@ async function renderWatchHistory(){
   const results = await mapQueued(ids, fetchById);
   const valid = results.filter(Boolean);
   const grid = document.getElementById('historyGrid');
-  grid.innerHTML = valid.map(m=>{
+    grid.innerHTML = valid.map(m=>{
     const w = watching[m.imdbID] || {};
     const when = w.ts ? new Date(w.ts).toLocaleDateString() : '';
-    return cardHTML(m, { removeFrom:'watching' }) .replace('<div class="card-overlay">',
+    const label = w.completed
+      ? 'Watched'
+      : (w.season && w.episode ? `S${w.season} · E${w.episode}` : undefined);
+    return cardHTML(m, { removeFrom:'watching', label }).replace('<div class="card-overlay">',
       `<div class="card-overlay"><div class="card-sub" style="margin-bottom:2px;">${when}</div>`);
   }).join('');
   attachCardHandlers();
@@ -8062,7 +8085,62 @@ gateRequestBtnEl.onclick = withButtonLoading(gateRequestBtnEl, 'Requesting…', 
     showGateError('Account created, but saving your request failed: ' + e.message.replace('Firebase: ','') + '. Please contact the admin directly rather than trying again.');
   }
 });
+/* Enter = run full search, then hide the search bar */
+document.getElementById('searchInput').addEventListener('keydown', (e)=>{
+  if(e.key !== 'Enter') return;
+  const q = e.target.value.trim();
+  if(q.length < 2) return;
+  clearTimeout(searchTimer);
+  searchPreviewEl.classList.remove('show');
+  closeSearchModal();
+  e.target.blur();
+  renderSearch(q);
+});
+/* ---------- Anime genre chips ---------- */
+const ANIME_GENRES = [
+  ['All', null], ['Action', 28], ['Adventure', 12], ['Comedy', 35], ['Drama', 18],
+  ['Fantasy', 14], ['Sci-Fi', 878], ['Romance', 10749], ['Mystery', 9648],
+  ['Horror', 27], ['Thriller', 53]
+];
+const ANIME_CURATED_IDS = [...CATALOG['Anime']];
+let animeSubGenre = null;
+let animeKeepGenre = false;
+const _openCategoryFullBase = openCategoryFull;
 
+openCategoryFull = function(cat){
+  const isAnime = cat === 'Anime' && contentType === 'movie';
+  if(isAnime){
+    if(!animeKeepGenre) animeSubGenre = null; // fresh visit resets the filter
+    animeKeepGenre = false;
+    TMDB_DISCOVER_QUERY.movie['Anime'] =
+      'with_genres=16' + (animeSubGenre ? ',' + animeSubGenre : '') + '&with_origin_country=JP';
+    // the hand-picked list isn't genre-tagged, so only show it when unfiltered
+    CATALOG['Anime'] = animeSubGenre ? [] : [...ANIME_CURATED_IDS];
+  }else{
+    // leaving Anime: reset so the homepage Anime row isn't stuck on a genre
+    TMDB_DISCOVER_QUERY.movie['Anime'] = 'with_genres=16&with_origin_country=JP';
+    CATALOG['Anime'] = [...ANIME_CURATED_IDS];
+  }
+  _openCategoryFullBase(cat);
+  if(!isAnime) return;
+
+  const head = mainEl.querySelector('.row-head');
+  if(!head) return;
+  head.insertAdjacentHTML('afterend', `
+    <div class="search-filter-row" id="animeGenreRow" style="display:flex;">
+      ${ANIME_GENRES.map(([label, id]) =>
+        `<button class="ticket-chip ${id === animeSubGenre ? 'active' : ''}" data-genre="${id ?? ''}">
+           <span class="ticket-punch">${id === animeSubGenre ? '✓' : ''}</span>${label}
+         </button>`).join('')}
+    </div>`);
+  document.querySelectorAll('#animeGenreRow .ticket-chip').forEach(chip => {
+    chip.onclick = () => {
+      animeSubGenre = chip.dataset.genre ? Number(chip.dataset.genre) : null;
+      animeKeepGenre = true;
+      openCategoryFull('Anime');
+    };
+  });
+};
 </script>
 <div class="snap-zone" id="zoneTop"></div>
 <div class="snap-zone" id="zoneBottom"></div>
