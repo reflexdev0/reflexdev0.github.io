@@ -2441,6 +2441,26 @@ function filterAdult(items){
 // TMDB's own moderation for this flag is community-edited and inconsistent.
 const ADULT_KEYWORD_EXCLUSION = 'without_keywords=198385,161919';
 
+// Fourth layer: TMDB's adult flag only covers outright pornography, so
+// softcore/erotic films (very common in the Korean/Japanese and older-decade
+// categories, and pushed up by gamed "popularity" scores) slip through.
+// Those titles almost always have very few votes, while real releases have
+// many -- so every discover query also requires a minimum vote count.
+function minVotesFor(kind){ return kind === 'tv' ? 'vote_count.gte=50' : 'vote_count.gte=150'; }
+
+// Fifth layer: every title's own TMDB keywords are checked by name before it
+// is shown anywhere (rows, search, hero, recommendations, My List, etc).
+const BLOCKED_KEYWORD_NAMES = new Set([
+  'erotic movie','erotica','erotic film','softcore','soft core','sexploitation',
+  'pink film','pinku eiga','roman porno','hentai','ecchi','pornography','porn',
+  'porn actor','porn actress','adult film','adult movie','sex film','pornographic'
+]);
+function isBlockedTitle(d){
+  if(!d || d.adult) return true;
+  const kw = (d.keywords && (d.keywords.keywords || d.keywords.results)) || [];
+  return kw.some(k => BLOCKED_KEYWORD_NAMES.has((k.name || '').toLowerCase()));
+}
+
 async function tmdbFetch(path, attempt){
   attempt = attempt || 1;
   const sep = path.includes('?') ? '&' : '?';
@@ -2898,6 +2918,7 @@ function extractCertification(d, type){
 }
 
 function adaptTmdb(d, type, imdbId){
+  if(isBlockedTitle(d)) return { imdbID: imdbId, Blocked: true };
   const title = type === 'movie' ? d.title : d.name;
   const dateStr = type === 'movie' ? d.release_date : d.first_air_date;
   const year = (dateStr || '').slice(0,4);
@@ -2909,7 +2930,7 @@ function adaptTmdb(d, type, imdbId){
   const backdrop = d.backdrop_path ? (TMDB_IMG_BACKDROP_LARGE + d.backdrop_path) : null;
   const trailer = ((d.videos && d.videos.results) || []).find(v => v.site === 'YouTube' && v.type === 'Trailer')
                 || ((d.videos && d.videos.results) || []).find(v => v.site === 'YouTube');
-  const recs = ((d.recommendations && d.recommendations.results) || []).slice(0,12).map(r=>({ id:r.id, type }));
+  const recs = ((d.recommendations && d.recommendations.results) || []).filter(r => !r.adult).slice(0,12).map(r=>({ id:r.id, type }));
   const lastEpisodeAirDate = type === 'series' && d.last_episode_to_air ? d.last_episode_to_air.air_date : null;
   return {
     imdbID: imdbId,
@@ -2940,7 +2961,7 @@ const METADATA_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 // changed) -- this invalidates any previously-cached metadata that predates
 // the change, rather than silently serving an incomplete stale copy missing
 // the new field until the 24h TTL happens to expire on its own.
-const METADATA_SCHEMA_VERSION = 5; // v5: real US certification in Rated (was always empty), used for the mature-content warning
+const METADATA_SCHEMA_VERSION = 6; // v6: adult/erotic titles cached as Blocked; // v5: real US certification in Rated (was always empty), used for the mature-content warning
 
 function getPersistedMeta(id){
   const entry = storage.get('meta:' + id, null);
@@ -2996,9 +3017,9 @@ const TMDB_ID_OVERRIDES = {
 
 async function fetchById(id, bypassHiddenCheck){
   if(hiddenTitleIds.has(id) && !bypassHiddenCheck) return null;
-  if(cache[id]) return cache[id];
+  if(cache[id]) return cache[id].Blocked ? null : cache[id];
   const persisted = getPersistedMeta(id);
-  if(persisted){ cache[id] = persisted; indexActors(persisted); return persisted; }
+  if(persisted){ cache[id] = persisted; indexActors(persisted); return persisted.Blocked ? null : persisted; }
   try{
     let media = null, type = null;
     if(TMDB_ID_OVERRIDES[id]){
@@ -3010,12 +3031,12 @@ async function fetchById(id, bypassHiddenCheck){
       else if(found.tv_results && found.tv_results.length){ media = found.tv_results[0]; type = 'series'; }
     }
     if(!media){ lastError = 'Not found on TMDB'; return null; }
-    const details = await tmdbFetch(`/${type === 'movie' ? 'movie' : 'tv'}/${media.id}?append_to_response=credits,videos,recommendations,release_dates,content_ratings`);
+    const details = await tmdbFetch(`/${type === 'movie' ? 'movie' : 'tv'}/${media.id}?append_to_response=credits,videos,recommendations,release_dates,content_ratings,keywords`);
     const adapted = adaptTmdb(details, type, id);
     cache[id] = adapted;
     setPersistedMeta(id, adapted);
     indexActors(adapted);
-    return adapted;
+    return adapted.Blocked ? null : adapted;
   }catch(e){
     console.error('TMDB fetch failed for', id, e);
     lastError = lastTrace || e.message || 'Unknown network error';
@@ -3029,15 +3050,15 @@ async function fetchByTmdbId(tmdbId, type){
     const imdbId = ext.imdb_id;
     if(!imdbId) return null;
     if(hiddenTitleIds.has(imdbId)) return null;
-    if(cache[imdbId]) return cache[imdbId];
+    if(cache[imdbId]) return cache[imdbId].Blocked ? null : cache[imdbId];
     const persisted = getPersistedMeta(imdbId);
-    if(persisted){ cache[imdbId] = persisted; indexActors(persisted); return persisted; }
-    const details = await tmdbFetch(`/${type === 'movie' ? 'movie' : 'tv'}/${tmdbId}?append_to_response=credits,videos,recommendations,release_dates,content_ratings`);
+    if(persisted){ cache[imdbId] = persisted; indexActors(persisted); return persisted.Blocked ? null : persisted; }
+    const details = await tmdbFetch(`/${type === 'movie' ? 'movie' : 'tv'}/${tmdbId}?append_to_response=credits,videos,recommendations,release_dates,content_ratings,keywords`);
     const adapted = adaptTmdb(details, type, imdbId);
     cache[imdbId] = adapted;
     setPersistedMeta(imdbId, adapted);
     indexActors(adapted);
-    return adapted;
+    return adapted.Blocked ? null : adapted;
   }catch(e){
     console.warn('fetchByTmdbId failed', tmdbId, e);
     return null;
@@ -3263,7 +3284,11 @@ async function hydrateLiveCategoryRow(rowId, discoverQuery, title){
   const myContentType = contentType; // captured now, not re-read after the awaits below
   try{
     const randomPage = Math.floor(Math.random() * 15) + 1;
-    const data = await tmdbFetch(`/discover/${kind}?${discoverQuery}&${ADULT_KEYWORD_EXCLUSION}&page=${randomPage}&sort_by=popularity.desc`);
+    let data = await tmdbFetch(`/discover/${kind}?${discoverQuery}&${ADULT_KEYWORD_EXCLUSION}&${minVotesFor(kind)}&page=${randomPage}&sort_by=popularity.desc`);
+    // The vote filter shrinks some categories -- if the random page landed past the end, fall back to page 1.
+    if(!(data.results || []).length && randomPage > 1){
+      data = await tmdbFetch(`/discover/${kind}?${discoverQuery}&${ADULT_KEYWORD_EXCLUSION}&${minVotesFor(kind)}&page=1&sort_by=popularity.desc`);
+    }
     if(myGeneration !== renderGeneration) return; // a newer render started while this was in flight -- abandon it
     let raw = filterAdult(data.results);
     // Same reasoning as loadMoreFromTmdb: any category except the two
@@ -3327,7 +3352,7 @@ async function hydrateMergedCategoryRow(rowId, queries){
     const perQuery = Math.ceil(12 / queries.length);
     const batches = await Promise.all(queries.map(async (q)=>{
       const randomPage = Math.floor(Math.random() * 15) + 1;
-      const data = await tmdbFetch(`/discover/${kind}?${q}&${ADULT_KEYWORD_EXCLUSION}&page=${randomPage}&sort_by=popularity.desc`);
+      const data = await tmdbFetch(`/discover/${kind}?${q}&${ADULT_KEYWORD_EXCLUSION}&${minVotesFor(kind)}&page=${randomPage}&sort_by=popularity.desc`);
       return filterAdult(data.results).slice(0, perQuery);
     }));
     if(myGeneration !== renderGeneration) return;
@@ -3479,7 +3504,7 @@ const TMDB_DISCOVER_QUERY = {
     // there's no genre/origin restriction here, just letting TMDB's own
     // popularity sort do the real work, same as it does for every other
     // live category.
-    'Popular Series': 'vote_count.gte=20',
+    'Popular Series': 'vote_count.gte=50',
   }
 };
 
@@ -3683,7 +3708,7 @@ async function loadMoreFromTmdb(){
   }
 
   try{
-    const data = await tmdbFetch(`/discover/${catState.kind}?${query}&${ADULT_KEYWORD_EXCLUSION}&page=${currentPage}&sort_by=popularity.desc`);
+    const data = await tmdbFetch(`/discover/${catState.kind}?${query}&${ADULT_KEYWORD_EXCLUSION}&${minVotesFor(catState.kind)}&page=${currentPage}&sort_by=popularity.desc`);
     if(myGeneration !== renderGeneration || catState.generation !== myGeneration) return; // a different category page has since opened
     let raw = filterAdult(data.results);
     // Cartoons & Family's query has no origin restriction at all (unlike
