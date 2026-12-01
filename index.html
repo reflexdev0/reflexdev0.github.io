@@ -1121,6 +1121,54 @@
     padding:24px; width:min(320px, 88vw); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
   }
   .confirm-dialog.show{ opacity:1; transform:translate(-50%,-50%) scale(1); pointer-events:auto; }
+
+  /* ---- Server picker: compact list (desktop) / bottom-sheet grid (phone) ---- */
+  #serverModal{ width:min(540px, 92vw); padding:18px; text-align:left; }
+  .srv-grab,.srv-foot{ display:none; }
+  .srv-hd{ display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+  .srv-title{ font-family:var(--font-display); font-size:22px; letter-spacing:0.03em; }
+  .srv-now{ margin-left:auto; font-size:12px; color:var(--muted); }
+  .srv-list{ display:flex; flex-direction:column; gap:2px; max-height:min(60vh,460px); overflow-y:auto; }
+  .srv-item{
+    display:grid; grid-template-columns:112px 1fr 34px 50px; align-items:center; gap:12px; width:100%;
+    padding:11px 12px; border-radius:10px; background:none; border:0; border-left:3px solid transparent;
+    text-align:left; cursor:pointer; color:var(--text); font:inherit; transition:background .15s;
+  }
+  .srv-item:hover{ background:rgba(255,255,255,0.06); }
+  .srv-item.on{ background:rgba(var(--red-rgb),0.13); border-left-color:var(--red-light); }
+  .srv-item .nm{ font-weight:700; font-size:14px; }
+  .srv-item .ds{ font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .srv-item .st{ font-size:11px; color:var(--muted); text-align:right; }
+  .srv-bars{ display:flex; gap:2px; align-items:flex-end; height:14px; }
+  .srv-bars i{ width:4px; border-radius:1px; background:rgba(255,255,255,0.15); }
+  .srv-bars i:nth-child(1){height:6px} .srv-bars i:nth-child(2){height:10px} .srv-bars i:nth-child(3){height:14px}
+  .srv-bars i.f{ background:#3ddc84; }
+  .srv-bars.mid i.f{ background:#f5b942; } .srv-bars.low i.f{ background:#ff6b6b; }
+  @media (max-width:640px){
+    #serverModal{
+      top:auto; left:0; right:0; bottom:0; width:auto; max-width:none; padding:10px 18px calc(22px + env(safe-area-inset-bottom));
+      border-radius:24px 24px 0 0; transform:translateY(100%); transition:opacity .2s, transform .28s cubic-bezier(.2,.8,.2,1);
+    }
+    #serverModal.show{ transform:translateY(0); }
+    .srv-grab{ display:block; width:40px; height:4px; border-radius:9px; background:rgba(255,255,255,0.25); margin:0 auto 14px; }
+    .srv-now{ display:none; }
+    .srv-hd{ justify-content:space-between; margin-bottom:14px; }
+    .srv-list{ display:grid; grid-template-columns:1fr 1fr; gap:9px; max-height:none; overflow:visible; }
+    .srv-item{
+      display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:12px; border-radius:14px;
+      background:rgba(255,255,255,0.04); border:1px solid var(--glass-border);
+    }
+    .srv-item.on{ background:rgba(var(--red-rgb),0.14); border-color:rgba(var(--red-rgb),0.65); box-shadow:0 0 18px rgba(var(--red-rgb),0.2); }
+    .srv-item .ds,.srv-bars{ display:none; }
+    .srv-item .st{ text-align:left; }
+    .srv-foot{ display:block; }
+    .srv-desc{ margin:14px 2px; font-size:12.5px; color:var(--muted); min-height:1.4em; }
+    .srv-desc b{ color:var(--text); }
+    .srv-cta{
+      width:100%; padding:14px; border-radius:14px; border:0; cursor:pointer; color:#fff; font:700 15px/1 inherit;
+      background:linear-gradient(var(--red-light),var(--red));
+    }
+  }
   .confirm-dialog p{ font-size:14px; line-height:1.5; margin:0 0 20px; color:var(--text); }
   .confirm-actions{ display:flex; gap:10px; justify-content:flex-end; }
 
@@ -2265,12 +2313,18 @@
   <button class="theater-close" id="searchModalClose" aria-label="Close search" style="position:static; flex-shrink:0;">✕</button>
 </div>
 <div id="serverModalOverlay" class="menu-overlay"></div>
-<div id="serverModal" class="confirm-dialog" style="width:min(320px, 88vw); text-align:left;">
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-    <span style="font-family:var(--font-display); font-size:18px; letter-spacing:0.02em;">Choose Server</span>
+<div id="serverModal" class="confirm-dialog" role="dialog" aria-label="Choose server">
+  <div class="srv-grab"></div>
+  <div class="srv-hd">
+    <span class="srv-title">Choose Server</span>
+    <span class="srv-now" id="serverModalNow"></span>
     <button class="theater-close" id="serverModalClose" aria-label="Close" style="position:static;">✕</button>
   </div>
-  <div id="serverModalList"></div>
+  <div id="serverModalList" class="srv-list"></div>
+  <div class="srv-foot">
+    <div class="srv-desc" id="serverModalDesc"></div>
+    <button type="button" class="srv-cta" id="serverModalCta">Switch server</button>
+  </div>
 </div>
 <div id="confirmOverlay" class="menu-overlay"></div>
 <div id="confirmDialog" class="confirm-dialog">
@@ -4764,24 +4818,54 @@ function rememberTitleServer(movieId, serverName){
 
 function renderServerDropdown(visibleServers){
   const listEl = document.getElementById('serverModalList');
-  listEl.innerHTML = visibleServers.map(({s,i}) => `
-    <button type="button" class="server-row ${i===currentServerIndex?'active':''}" data-index="${i}">
-      <span class="server-radio"></span>
-      <span class="server-row-info"><span class="name" style="display:block;">${s.name}</span><span class="sub" style="display:block;">${s.desc||''}</span></span>
-    </button>`
-  ).join('');
+  const stats = getServerStats();
+  const esc = t=>String(t||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const level = name=>{
+    const st = stats[name]; const n = st ? st.ok + st.fail : 0;
+    if(n < 2) return { bars:0, label:'New', cls:'' };
+    const r = st.ok / n;
+    if(r >= 0.9) return { bars:3, label:'Fast', cls:'' };
+    if(r >= 0.7) return { bars:2, label:'Good', cls:'mid' };
+    return { bars:1, label:'Spotty', cls:'low' };
+  };
+  const mobile = ()=> window.matchMedia('(max-width:640px)').matches;
+  let pending = currentServerIndex;
+  const descEl = document.getElementById('serverModalDesc');
+  const showDesc = ()=>{ const s = SERVERS[pending]; descEl.innerHTML = s ? `<b>${esc(s.name)}</b> — ${esc(s.desc||'')}` : ''; };
+  listEl.innerHTML = visibleServers.map(({s,i}) => {
+    const lv = level(s.name);
+    return `<button type="button" class="srv-item ${i===currentServerIndex?'on':''}" data-index="${i}">
+      <span class="nm">${esc(s.name)}</span>
+      <span class="ds">${esc(s.desc||'')}</span>
+      <span class="srv-bars ${lv.cls}">${[0,1,2].map(k=>`<i class="${k<lv.bars?'f':''}"></i>`).join('')}</span>
+      <span class="st">${lv.label}</span>
+    </button>`;
+  }).join('');
   const current = SERVERS[currentServerIndex];
   serverDropdownBtn.innerHTML = `${current ? current.name : 'Select'} <span>&#9662;</span>`;
+  document.getElementById('serverModalNow').textContent = current ? 'Now: ' + current.name : '';
+  showDesc();
+  const apply = idx=>{
+    currentServerIndex = idx;
+    updateCurrentProfile(p => { p.preferredServerName = SERVERS[currentServerIndex].name; });
+    rememberTitleServer(currentMovieId, SERVERS[currentServerIndex].name);
+    closeServerModal();
+    renderServerDropdown(visibleServers);
+    loadPlayer();
+  };
   listEl.querySelectorAll('button').forEach(btn=>{
     btn.onclick = ()=>{
-      currentServerIndex = Number(btn.dataset.index);
-      updateCurrentProfile(p => { p.preferredServerName = SERVERS[currentServerIndex].name; });
-      rememberTitleServer(currentMovieId, SERVERS[currentServerIndex].name);
-      closeServerModal();
-      renderServerDropdown(visibleServers);
-      loadPlayer();
+      const idx = Number(btn.dataset.index);
+      if(!mobile()){ apply(idx); return; }
+      pending = idx;
+      listEl.querySelectorAll('.srv-item').forEach(b=>b.classList.toggle('on', b===btn));
+      showDesc();
     };
   });
+  document.getElementById('serverModalCta').onclick = ()=>{
+    if(pending === currentServerIndex){ closeServerModal(); return; }
+    apply(pending);
+  };
 }
 renderServerDropdown(SERVERS.map((s,i)=>({s,i})));
 
