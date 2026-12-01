@@ -1495,6 +1495,60 @@
   .toolbar-group input[type=number]{width:60px; cursor:text;}
   .toolbar-group select:focus, .toolbar-group input:focus{border-color:var(--red);}
 
+
+  /* ---------- Player: one control bar (below the video so it never covers the embed's own controls) ---------- */
+  .player-head{ text-align:center; padding:18px 80px 4px; }
+  .player-head b{ display:block; font-family:var(--font-display); font-weight:400; font-size:20px; letter-spacing:0.02em; }
+  .player-head span{ font-size:11.5px; color:var(--muted); }
+  .player-head span:empty{ display:none; }
+  .theater-toolbar{
+    position:relative; display:flex; align-items:center; gap:6px; flex-wrap:nowrap;
+    margin:12px 22px 4px; padding:7px; border-radius:100px;
+    background:var(--glass-fill-strong); backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4);
+    border:1px solid var(--glass-border); border-top-color:var(--glass-highlight);
+    box-shadow:0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .theater-toolbar .strip-chip{ background:rgba(255,255,255,0.06); border:none; white-space:nowrap; }
+  .theater-toolbar .icon-btn{
+    width:38px; height:38px; padding:0; justify-content:center; flex-shrink:0;
+    background:transparent; border:none; color:var(--text); position:relative;
+  }
+  .theater-toolbar .icon-btn:hover{ background:rgba(255,255,255,0.08); }
+  .theater-toolbar .icon-btn svg{ width:17px; height:17px; }
+  .theater-toolbar .icon-btn.on, .theater-toolbar .icon-btn.active{ background:rgba(var(--red-rgb),0.18); color:var(--red-light); }
+  #myListBtn .ic-on, #myListBtn.active .ic-add{ display:none; }
+  #myListBtn.active .ic-on{ display:flex; }
+  #myListBtn .ic-add, #myListBtn .ic-on{ display:flex; }
+  #myListBtn:not(.active) .ic-on{ display:none; }
+  .tb-break{ display:none; }
+  .more-wrap{ position:relative; }
+  .more-menu{
+    position:absolute; right:0; bottom:calc(100% + 12px); width:230px; z-index:30; padding:6px; border-radius:16px;
+    display:none; flex-direction:column;
+    background:var(--glass-fill-strong); backdrop-filter:blur(22px) saturate(1.4); -webkit-backdrop-filter:blur(22px) saturate(1.4);
+    border:1px solid var(--glass-border); border-top-color:var(--glass-highlight);
+    box-shadow:0 16px 48px rgba(0,0,0,0.55);
+  }
+  .more-menu.open{ display:flex; }
+  .more-menu .strip-btn{ width:100%; border:none; background:transparent; border-radius:10px; padding:10px 12px; gap:11px; font-size:13px; justify-content:flex-start; }
+  .more-menu .strip-btn:hover{ background:rgba(255,255,255,0.07); }
+  .more-menu .strip-btn svg{ width:16px; height:16px; color:var(--muted); }
+  .more-menu .strip-btn.danger, .more-menu .strip-btn.danger svg{ color:var(--red-light); }
+  .more-div{ height:1px; background:var(--glass-border); margin:4px 8px; }
+  @media (max-width:640px){
+    .player-head{ padding:14px 56px 2px; }
+    .theater-toolbar{ flex-wrap:wrap; border-radius:22px; margin:10px 12px 2px; gap:6px; }
+    .theater-toolbar .strip-spacer{ display:none; }
+    .tb-break{ display:block; flex-basis:100%; height:0; order:5; }
+    .theater-toolbar .strip-chip{ flex:1 1 0; min-width:0; justify-content:space-between; order:1; }
+    .theater-toolbar .strip-chip .chip-label{ display:none; }
+    .theater-toolbar .icon-btn, .theater-toolbar .more-wrap{ order:6; }
+    .theater-toolbar .icon-btn{ flex:1 1 0; width:auto; background:rgba(255,255,255,0.05); border-radius:14px; }
+    .theater-toolbar .more-wrap{ flex:1 1 0; display:flex; }
+    .theater-toolbar .more-wrap .icon-btn{ flex:1; }
+    .more-menu{ right:0; }
+  }
+
   .player-frame{
     position:relative; width:100%; aspect-ratio:16/9;
     background:#000; overflow:hidden;
@@ -1695,7 +1749,6 @@
     .hero-dots{ display:flex; gap:4px; margin-top:10px; }
     .hero-dot{ width:4px; height:4px; border-radius:50%; background:rgba(255,255,255,0.25); transition:all .2s; }
     .hero-dot.active{ background:var(--red-light); width:12px; border-radius:2px; }
-    .theater-toolbar{ justify-content:center; gap:8px 10px; padding:14px 16px; }
     .toolbar-label{ display:none; }
     .toolbar-group{ gap:0; }
     .theater{padding:0;}
@@ -2228,6 +2281,23 @@
       <div class="play-intro-fade"></div>
       <button class="play-intro-btn" id="playIntroBtn"><span class="play-intro-icon">▶</span>Play</button>
     </div>
+    <div class="player-head" id="playerHead" style="display:none;"><b id="playerHeadTitle"></b><span id="playerHeadSub"></span></div>
+    <div class="player-frame" id="playerFrame" style="display:none;">
+      <button class="player-back-browse" id="playerBackBrowseBtn" title="Back to Browse" aria-label="Back to browse">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back to Browse
+      </button>
+      <div class="player-loading" id="playerLoading">
+        <div class="loader-wrap">
+          <div class="brand-fill">
+            <div class="base">REFLEXtv</div>
+            <div class="fill-clip"><div class="fill-text">REFLEXtv</div></div>
+            <div class="sheen"></div>
+          </div>
+          <div class="progress-track"><div class="progress-fill"></div></div>
+        </div>
+      </div>
+    </div>
     <div class="theater-toolbar" id="theaterToolbar" style="display:none;">
       <div class="nav-dropdown strip-chip" id="serverDropdown">
         <span class="chip-label">Server</span>
@@ -2243,29 +2313,19 @@
         <button class="see-all-btn" id="episodePickerBtn" style="background:none;border:none;padding:0;color:var(--text);">Episode 1</button>
         <input type="hidden" id="episodeInput" value="1" />
       </div>
-      <div class="strip-spacer"></div>
-      <button class="strip-btn" id="trailerBtn" style="display:none;">🎬 Trailer</button>
-      <button class="strip-btn" id="myListBtn">+ My List</button>
-      <button class="strip-btn" id="markWatchedBtn">✓ Mark Watched</button>
-      <button class="strip-btn" id="showcaseBtn">🏆 Showcase</button>
-      <button class="strip-btn" id="reportServerBtn" title="Let the admin know this server isn't working">⚑ Report</button>
-      <button class="strip-btn" id="subtitleSearchBtn" title="Search for subtitle files">💬 Subtitles</button>
-      <button class="strip-btn" id="pipToolbarBtn" title="Picture-in-Picture" style="display:none;">🗗 PiP</button>
-      <button class="strip-btn" id="fullscreenToolbarBtn" title="Fullscreen">⛶ Fullscreen</button>
-    </div>
-    <div class="player-frame" id="playerFrame" style="display:none;">
-      <button class="player-back-browse" id="playerBackBrowseBtn" title="Back to Browse" aria-label="Back to browse">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        Back to Browse
-      </button>
-      <div class="player-loading" id="playerLoading">
-        <div class="loader-wrap">
-          <div class="brand-fill">
-            <div class="base">REFLEXtv</div>
-            <div class="fill-clip"><div class="fill-text">REFLEXtv</div></div>
-            <div class="sheen"></div>
-          </div>
-          <div class="progress-track"><div class="progress-fill"></div></div>
+      <div class="strip-spacer"></div><div class="tb-break"></div>
+      <button class="strip-btn icon-btn" id="myListBtn" title="Add to My List" aria-label="Add to My List"><span class="ic-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="ic-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span></button>
+      <button class="strip-btn icon-btn" id="markWatchedBtn" title="Mark watched" aria-label="Mark watched"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg></button>
+      <button class="strip-btn icon-btn" id="subtitleSearchBtn" title="Search for subtitle files" aria-label="Subtitles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9h8M8 13h5M21 15a2 2 0 01-2 2H8l-4 4V6a2 2 0 012-2h13a2 2 0 012 2z"/></svg></button>
+      <button class="strip-btn icon-btn" id="fullscreenToolbarBtn" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 00-2 2v3M16 3h3a2 2 0 012 2v3M8 21H5a2 2 0 01-2-2v-3M16 21h3a2 2 0 002-2v-3"/></svg></button>
+      <div class="more-wrap">
+        <button class="strip-btn icon-btn" id="moreBtn" title="More" aria-label="More options" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg></button>
+        <div class="more-menu" id="moreMenu" role="menu">
+          <button class="strip-btn" id="trailerBtn" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Trailer</button>
+          <button class="strip-btn" id="showcaseBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v6a6 6 0 01-12 0zM9 21h6M12 15v6"/></svg>Showcase</button>
+          <button class="strip-btn" id="pipToolbarBtn" title="Picture-in-Picture" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="5" rx="1"/></svg>Picture-in-Picture</button>
+          <div class="more-div"></div>
+          <button class="strip-btn danger" id="reportServerBtn" title="Let the admin know this server isn't working"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h13l-2 4 2 4H5"/></svg>Report server</button>
         </div>
       </div>
     </div>
@@ -4739,8 +4799,28 @@ const FAILOVER_TIMEOUT_MS = 12000;
 let failoverTimeoutId = null;
 let serversTriedThisAttempt = new Set();
 
+// Title + "S1 · E3" line above the video, and the "⋯" menu that holds the
+// less-used controls (Trailer, Showcase, PiP, Report).
+function updatePlayerHead(){
+  const m = cache[currentMovieId];
+  document.getElementById('playerHeadTitle').textContent = (m && m.Title) || '';
+  document.getElementById('playerHeadSub').textContent = currentIsSeries
+    ? `S${Number(seasonSelect.value)||1} · E${Number(episodeInput.value)||1}` : '';
+}
+(function setupMoreMenu(){
+  const btn = document.getElementById('moreBtn'), menu = document.getElementById('moreMenu');
+  const setOpen = v=>{ menu.classList.toggle('open', v); btn.setAttribute('aria-expanded', v ? 'true' : 'false'); btn.classList.toggle('on', v); };
+  btn.onclick = e=>{ e.stopPropagation(); setOpen(!menu.classList.contains('open')); };
+  menu.addEventListener('click', ()=> setOpen(false));
+  document.addEventListener('click', e=>{ if(!menu.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', e=>{
+    if(e.key === 'Escape' && menu.classList.contains('open')){ e.stopImmediatePropagation(); setOpen(false); }
+  }, true);
+})();
+
 async function loadPlayer(isFailoverRetry){
   const mySeq = ++loadPlayerCallSeq;
+  updatePlayerHead();
   if(failoverTimeoutId){ clearTimeout(failoverTimeoutId); failoverTimeoutId = null; }
   if(!isFailoverRetry) serversTriedThisAttempt = new Set(); // a fresh, deliberate load (server switch, season/episode change, initial play) starts a new failover chain
   playerFrame.innerHTML = `<div class="player-loading" id="playerLoading"><div class="loader-wrap"><div class="brand-fill"><div class="base">REFLEXtv</div><div class="fill-clip"><div class="fill-text">REFLEXtv</div></div><div class="sheen"></div></div><div class="progress-track"><div class="progress-fill"></div></div></div></div>`;
@@ -4867,6 +4947,7 @@ async function startPlayback(){
   playbackStarted = true;
   document.getElementById('playIntro').style.display = 'none';
   document.getElementById('theaterToolbar').style.display = 'flex';
+  document.getElementById('playerHead').style.display = 'block';
   playerFrame.style.display = 'block';
 
   const streamAllowed = await checkStreamLimit();
@@ -5279,6 +5360,8 @@ async function openTheater(id, fromPopstate){
   playbackStarted = false;
   document.getElementById('playIntro').style.display = 'flex';
   document.getElementById('theaterToolbar').style.display = 'none';
+  document.getElementById('playerHead').style.display = 'none';
+  document.getElementById('moreMenu').classList.remove('open');
   playerFrame.style.display = 'none';
   playerFrame.innerHTML = '';
 
@@ -5368,27 +5451,27 @@ async function openTheater(id, fromPopstate){
 
   const trailerBtn = document.getElementById('trailerBtn');
   if(m.TrailerKey){
-    trailerBtn.style.display = 'inline-block';
+    trailerBtn.style.display = '';
     trailerBtn.onclick = ()=> openTrailer(m.TrailerKey);
   }else{
     trailerBtn.style.display = 'none';
   }
 
   const myListBtn = document.getElementById('myListBtn');
-  myListBtn.textContent = myList.has(id) ? '✓ In My List' : '+ My List';
+  myListBtn.title = myList.has(id) ? 'In My List' : 'Add to My List';
   myListBtn.classList.toggle('active', myList.has(id));
   myListBtn.onclick = ()=>{
     const wasIn = myList.has(id);
     const nowIn = toggleMyListPersisted(id);
     if(nowIn){ myList.set(id, m); } else { myList.delete(id); }
-    myListBtn.textContent = nowIn ? '✓ In My List' : '+ My List';
+    myListBtn.title = nowIn ? 'In My List' : 'Add to My List';
     myListBtn.classList.toggle('active', nowIn);
     refreshMyListRow();
     if(wasIn && !nowIn){
       toast(`Removed "${m.Title}" from My List.`, 'Undo', ()=>{
         toggleMyListPersisted(id);
         myList.set(id, m);
-        myListBtn.textContent = '✓ In My List';
+        myListBtn.title = 'In My List';
         myListBtn.classList.add('active');
         refreshMyListRow();
       });
@@ -5397,7 +5480,7 @@ async function openTheater(id, fromPopstate){
 
   const markWatchedBtn = document.getElementById('markWatchedBtn');
   const alreadyMarked = !!(getCurrentProfile().watching || {})[id]?.completed;
-  markWatchedBtn.textContent = alreadyMarked ? '✓ Watched' : '✓ Mark Watched';
+  markWatchedBtn.title = alreadyMarked ? 'Watched' : 'Mark watched';
   markWatchedBtn.classList.toggle('on', alreadyMarked);
   markWatchedBtn.onclick = ()=>{
     const nowMarked = !markWatchedBtn.classList.contains('on');
@@ -5411,7 +5494,7 @@ async function openTheater(id, fromPopstate){
       updateCurrentProfile(p=>{ if(p.watching && p.watching[id]) delete p.watching[id]; });
       toast(`Unmarked "${m.Title}".`);
     }
-    markWatchedBtn.textContent = nowMarked ? '✓ Watched' : '✓ Mark Watched';
+    markWatchedBtn.title = nowMarked ? 'Watched' : 'Mark watched';
     markWatchedBtn.classList.toggle('on', nowMarked);
     refreshContinueWatchingRow();
   };
