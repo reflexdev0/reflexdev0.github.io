@@ -2435,6 +2435,7 @@
           <button class="strip-btn" id="trailerBtn" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Trailer</button>
           <button class="strip-btn" id="showcaseBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v6a6 6 0 01-12 0zM9 21h6M12 15v6"/></svg>Showcase</button>
           <button class="strip-btn" id="pipToolbarBtn" title="Picture-in-Picture" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="5" rx="1"/></svg>Picture-in-Picture</button>
+          <button class="strip-btn" id="popupShieldBtn" title="Blocks ad pop-ups and redirects from servers. Turn off if a server won't play."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span id="popupShieldLabel">Popup shield: On</span></button>
           <div class="more-div"></div>
           <button class="strip-btn danger" id="reportServerBtn" title="Let the admin know this server isn't working"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h13l-2 4 2 4H5"/></svg>Report server</button>
         </div>
@@ -4974,6 +4975,27 @@ let serversTriedThisAttempt = new Set();
   }, true);
 })();
 
+// Popup shield: sandboxes every server WITHOUT allow-popups / top-navigation, so ads can't
+// open new tabs or redirect the page. Default ON for iPhone/iPad (no ad blockers there),
+// OFF elsewhere (desktop blockers handle it and some servers refuse to run sandboxed).
+function popupShieldOn(){
+  const v = storage.get('reflextv_popup_shield', null);
+  if(v === true || v === false) return v;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function syncPopupShieldLabel(){
+  const l = document.getElementById('popupShieldLabel'); if(l) l.textContent = 'Popup shield: ' + (popupShieldOn() ? 'On' : 'Off');
+}
+(function(){
+  const b = document.getElementById('popupShieldBtn'); if(!b) return;
+  syncPopupShieldLabel();
+  b.addEventListener('click', ()=>{
+    storage.set('reflextv_popup_shield', !popupShieldOn());
+    syncPopupShieldLabel();
+    if(typeof playbackStarted !== 'undefined' && playbackStarted) loadPlayer();
+  });
+})();
+
 async function loadPlayer(isFailoverRetry){
   const mySeq = ++loadPlayerCallSeq;
   if(failoverTimeoutId){ clearTimeout(failoverTimeoutId); failoverTimeoutId = null; }
@@ -5034,7 +5056,7 @@ async function loadPlayer(isFailoverRetry){
   // and refuse to run otherwise. This removes pop-up/redirect protection
   // for those servers, so only mark a server unsandboxed if it genuinely
   // needs it.
-  if(server.unsandboxed){
+  if(server.unsandboxed && !popupShieldOn()){
     iframe.removeAttribute('sandbox');
   }else{
     iframe.sandbox = server.noSandbox
