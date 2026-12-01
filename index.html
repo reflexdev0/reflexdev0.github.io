@@ -1586,10 +1586,29 @@
   .play-intro-btn:hover{ background:var(--red-light); transform:scale(1.04); }
   .play-intro-btn:active{ transform:scale(0.97); }
   .play-intro-icon{ font-size:14px; }
+  /* Loading screen: blurred artwork, centered title + episode, wordmark bottom-left, thin red sweep along the bottom edge */
   .player-loading{
-    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-    color:var(--muted); font-size:13px;
+    position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+    color:var(--muted); background:#050506; overflow:hidden;
+    opacity:1; transition:opacity .35s ease;
   }
+  .player-loading.leaving{ opacity:0; pointer-events:none; }
+  .pl-bd{ position:absolute; inset:-30px; background:#0d0a0c center/cover no-repeat; filter:blur(22px) saturate(1.2); transform:scale(1.1); }
+  .pl-shade{ position:absolute; inset:0; background:rgba(5,5,6,0.6); }
+  .pl-title{ position:relative; font-family:var(--font-display); font-size:clamp(24px,4.4vw,38px); letter-spacing:0.03em; line-height:1; color:var(--text); text-align:center; padding:0 24px; }
+  .pl-sub{ position:relative; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); margin-top:4px; }
+  .pl-sub:empty{ display:none; }
+  .pl-dots i{ display:inline-block; width:4px; height:4px; border-radius:50%; background:var(--muted); margin-right:3px; animation:plBlink 1.2s infinite; }
+  .pl-dots i:nth-child(2){ animation-delay:.2s; } .pl-dots i:nth-child(3){ animation-delay:.4s; }
+  @keyframes plBlink{ 0%,80%,100%{ opacity:.2; } 40%{ opacity:1; } }
+  .pl-slow{ position:relative; margin-top:14px; font-size:12px; color:var(--muted); opacity:0; transform:translateY(4px); transition:opacity .4s ease, transform .4s ease; pointer-events:none; }
+  .pl-slow.show{ opacity:1; transform:none; pointer-events:auto; }
+  .pl-slow button{ background:none; border:none; padding:0; font:inherit; color:var(--text); text-decoration:underline; cursor:pointer; }
+  .pl-brand{ position:absolute; left:18px; bottom:18px; z-index:2; }
+  .pl-brand .brand-fill{ font-size:20px; }
+  .pl-line{ position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,0.08); z-index:3; }
+  .pl-line i{ display:block; height:100%; width:40%; background:linear-gradient(90deg, transparent, var(--red-light), var(--red)); animation:plRun 1.6s cubic-bezier(.6,0,.4,1) infinite; }
+  @keyframes plRun{ 0%{ margin-left:-40%; } 100%{ margin-left:100%; } }
   .player-burn-stage{
     position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     background:#000; overflow:hidden;
@@ -1611,9 +1630,6 @@
   @keyframes player-burn-in{ to{ opacity:1; } }
   .player-burn-title{ font-family:var(--font-display); font-size:22px; letter-spacing:0.02em; margin:0 0 18px; color:#0a0a0c; max-width:360px; }
   .player-burn-btn{ padding:11px 22px; font-size:13px; }
-  .player-loading .brand-fill{ font-size:clamp(22px, 6vw, 36px); }
-  .player-loading .progress-track{ width:120px; }
-  .player-loading .loading-label{ font-size:10.5px; }
 
   /* ---------- Episode rail ---------- */
   .episode-rail{ padding:18px 0 4px; }
@@ -4823,7 +4839,23 @@ async function loadPlayer(isFailoverRetry){
   updatePlayerHead();
   if(failoverTimeoutId){ clearTimeout(failoverTimeoutId); failoverTimeoutId = null; }
   if(!isFailoverRetry) serversTriedThisAttempt = new Set(); // a fresh, deliberate load (server switch, season/episode change, initial play) starts a new failover chain
-  playerFrame.innerHTML = `<div class="player-loading" id="playerLoading"><div class="loader-wrap"><div class="brand-fill"><div class="base">REFLEXtv</div><div class="fill-clip"><div class="fill-text">REFLEXtv</div></div><div class="sheen"></div></div><div class="progress-track"><div class="progress-fill"></div></div></div></div>`;
+  {
+    const lm = cache[currentMovieId] || {};
+    const bd = poster(lm.Backdrop) || poster(lm.Poster);
+    const esc = t=>String(t||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const sub = currentIsSeries ? `S${Number(seasonSelect.value)||1} · E${Number(episodeInput.value)||1}` : '';
+    playerFrame.innerHTML = `<div class="player-loading" id="playerLoading">
+      <div class="pl-bd"${bd ? ` style="background-image:url('${esc(bd)}')"` : ''}></div><div class="pl-shade"></div>
+      <div class="pl-title">${esc(lm.Title)}</div>
+      <div class="pl-sub">${sub ? esc(sub) : ''}<span class="pl-dots"><i></i><i></i><i></i></span></div>
+      <div class="pl-slow" id="plSlow">Taking a while? <button type="button" id="plSlowBtn">Try another server</button></div>
+      <div class="pl-brand"><div class="brand-fill"><div class="base">REFLEXtv</div><div class="fill-clip"><div class="fill-text">REFLEXtv</div></div></div></div>
+      <div class="pl-line"><i></i></div></div>`;
+    const plEl = document.getElementById('playerLoading');
+    plEl.dataset.t0 = String(Date.now());
+    document.getElementById('plSlowBtn').onclick = ()=> openServerModal();
+    setTimeout(()=>{ const sl = plEl.querySelector('#plSlow'); if(sl && plEl.isConnected) sl.classList.add('show'); }, 8000);
+  }
   if(!currentMovieId) return;
   const server = SERVERS[currentServerIndex];
   serversTriedThisAttempt.add(currentServerIndex);
@@ -4874,7 +4906,11 @@ async function loadPlayer(isFailoverRetry){
     if(mySeq !== loadPlayerCallSeq) return; // a newer load already superseded this one -- don't act on a stale onload
     if(failoverTimeoutId){ clearTimeout(failoverTimeoutId); failoverTimeoutId = null; }
     recordServerOutcome(server.name, true);
-    const l = document.getElementById('playerLoading'); if(l) l.remove();
+    const l = document.getElementById('playerLoading');
+    if(l){
+      const wait = Math.max(0, 500 - (Date.now() - Number(l.dataset.t0 || 0)));
+      setTimeout(()=>{ l.classList.add('leaving'); setTimeout(()=>{ if(l.isConnected) l.remove(); }, 380); }, wait);
+    }
   };
     playerFrame.appendChild(iframe);
 
